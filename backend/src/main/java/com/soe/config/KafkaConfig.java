@@ -9,10 +9,20 @@ import org.springframework.kafka.config.TopicBuilder;
 public class KafkaConfig {
 
     public static final String QUOTES_TOPIC = "stock-quotes";
+    public static final String MARKET_EVENTS_TOPIC = "market-events";
 
     @Bean
     NewTopic quotesTopic() {
-        return TopicBuilder.name(QUOTES_TOPIC)
+        return topic(QUOTES_TOPIC);
+    }
+
+    @Bean
+    NewTopic marketEventsTopic() {
+        return topic(MARKET_EVENTS_TOPIC);
+    }
+
+    private NewTopic topic(String name) {
+        return TopicBuilder.name(name)
                 .partitions(3)
                 .replicas(3)
                 .build();

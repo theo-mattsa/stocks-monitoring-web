@@ -35,7 +35,12 @@ public class MockQuotePublisher {
 
         for (int i = 0; i < STOCKS.size(); i++) {
             Stock stock = STOCKS.get(i);
-            double price = stock.basePrice() + Math.sin(currentTick / 4.0 + i) * 0.5;
+            double change = Math.sin(currentTick / 4.0 + i) * 0.005;
+            
+            if (currentTick % 20 == i * 5) 
+                change = 0.04;
+            
+            double price = stock.basePrice() * (1 + change);
             long volume = 100_000 + currentTick * stock.volumePerTick();
             Quote quote = new Quote(
                     stock.symbol(),
