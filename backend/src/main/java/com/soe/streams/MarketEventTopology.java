@@ -112,9 +112,9 @@ public class MarketEventTopology {
                                 .filter((key, quote) -> quote.volume() != null && quote.volume() >= 0)
                                 .groupByKey()
                                 .aggregate(
-                                                VolumeStats::empty,
+                                                VolumeStatsRecord::empty,
                                                 (symbol, quote, stats) -> stats.add(quote, volumeSurgeFactor),
-                                                Materialized.with(Serdes.String(), new JsonSerde<>(VolumeStats.class)))
+                                                Materialized.with(Serdes.String(), new JsonSerde<>(VolumeStatsRecord.class)))
                                 .toStream()
                                 .filter((symbol, stats) -> stats.surge())
                                 .mapValues((symbol, stats) -> new VolumeSurgeEvent(

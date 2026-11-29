@@ -1,10 +1,9 @@
 package com.soe.streams;
-
 import java.time.Instant;
 
 import com.soe.domain.Quote;
 
-public record VolumeStats(
+public record VolumeStatsRecord(
         long lastCumulativeVolume,
         long samples,
         double averageIntervalVolume,
@@ -14,13 +13,13 @@ public record VolumeStats(
         Instant intervalEnd,
         boolean surge) {
 
-    public static VolumeStats empty() {
-        return new VolumeStats(0, 0, 0, 0, 0, null, null, false);
+    public static VolumeStatsRecord empty() {
+        return new VolumeStatsRecord(0, 0, 0, 0, 0, null, null, false);
     }
 
-    public VolumeStats add(Quote quote, double surgeFactor) {
+    public VolumeStatsRecord add(Quote quote, double surgeFactor) {
         if (intervalEnd == null || quote.volume() < lastCumulativeVolume) {
-            return new VolumeStats(
+            return new VolumeStatsRecord(
                     quote.volume(), 0, 0, 0, 0, quote.timestamp(), quote.timestamp(), false);
         }
 
@@ -30,7 +29,7 @@ public record VolumeStats(
                 && intervalVolume >= averageIntervalVolume * surgeFactor;
         double updatedAverage = (averageIntervalVolume * samples + intervalVolume) / (samples + 1);
 
-        return new VolumeStats(
+        return new VolumeStatsRecord(
                 quote.volume(),
                 samples + 1,
                 updatedAverage,
