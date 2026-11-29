@@ -1,10 +1,16 @@
 package com.soe.streams;
 
+import java.time.Duration;
+import java.time.Instant;
+
 import org.apache.kafka.common.serialization.Serdes;
-import org.apache.kafka.streams.kstream.Consumed;
-import org.apache.kafka.streams.kstream.KStream;
-import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.StreamsBuilder;
+import org.apache.kafka.streams.kstream.Consumed;
+import org.apache.kafka.streams.kstream.JoinWindows;
+import org.apache.kafka.streams.kstream.KStream;
+import org.apache.kafka.streams.kstream.Materialized;
+import org.apache.kafka.streams.kstream.Produced;
+import org.apache.kafka.streams.kstream.StreamJoined;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,41 +20,128 @@ import org.springframework.kafka.support.serializer.JsonSerde;
 import com.soe.config.KafkaConfig;
 import com.soe.domain.Quote;
 import com.soe.domain.events.MarketEvent;
+import com.soe.domain.events.ReachedDayHighEvent;
+import com.soe.domain.events.ReachedDayLowEvent;
 import com.soe.domain.events.SignificantPriceChangeEvent;
+import com.soe.domain.events.VolumeSurgeEvent;
+import com.soe.domain.events.VolumeConfirmedMoveEvent;
 
 @Configuration
 @EnableKafkaStreams
 public class MarketEventTopology {
 
+    private static final Duration PRICE_SIGNAL_DURATION = Duration.ofSeconds(30);
+
     @Bean
-    KStream<String, Quote> significantPriceChangeDetector(
+    KStream<String, Quote> marketEventStream(
             StreamsBuilder streamsBuilder,
-            @Value("${app.market-events.significant-change-threshold:0.03}") double threshold) {
+            @Value("${app.market-events.significant-change-threshold:0.03}") double changeThreshold,
+            @Value("${app.market-events.volume-surge-factor:2.5}") double volumeSurgeFactor) {
         JsonSerde<Quote> quoteSerde = new JsonSerde<>(Quote.class);
         JsonSerde<MarketEvent> eventSerde = new JsonSerde<>(MarketEvent.class);
 
         KStream<String, Quote> quotes = streamsBuilder.stream(
-                KafkaConfig.QUOTES_TOPIC,
-                Consumed.with(Serdes.String(), quoteSerde));
-
-        quotes.filter((key, quote) -> quote != null
+                        KafkaConfig.QUOTES_TOPIC,
+                        Consumed.with(Serdes.String(), quoteSerde))
+                .filter((key, quote) -> quote != null
                         && quote.symbol() != null
-                        && quote.price() > 0
-                        && quote.previousClose() != null
-                        && quote.previousClose() > 0)
-                .filter((key, quote) -> Math.abs(
-                        (quote.price() - quote.previousClose()) / quote.previousClose()) >= threshold)
-                .<MarketEvent>mapValues(quote -> {
-                    double changePercent = (quote.price() - quote.previousClose()) / quote.previousClose();
-                    return new SignificantPriceChangeEvent(
-                            quote.symbol(),
-                            quote.previousClose(),
-                            quote.price(),
-                            changePercent,
-                            quote.timestamp());
+                        && quote.timestamp() != null
+                        && Double.isFinite(quote.price())
+                        && quote.price() > 0)
+                .selectKey((key, quote) -> quote.symbol());
+
+        KStream<String, SignificantPriceChangeEvent> priceChanges = quotes
+                .filter((key, quote) -> quote.previousClose() != null && quote.previousClose() > 0)
+                .mapValues((symbol, quote) -> {
+                    double change = (quote.price() - quote.previousClose()) / quote.previousClose();
+                    return Math.abs(change) >= changeThreshold
+                            ? new SignificantPriceChangeEvent(
+                                    symbol,
+                                    quote.previousClose(),
+                                    quote.price(),
+                                    change,
+                                    quote.timestamp().minus(PRICE_SIGNAL_DURATION),
+                                    quote.timestamp().plus(PRICE_SIGNAL_DURATION),
+                                    quote.timestamp())
+                            : null;
                 })
+                .filter((key, event) -> event != null);
+
+        priceChanges.mapValues(event -> (MarketEvent) event)
+                .to(KafkaConfig.MARKET_EVENTS_TOPIC, Produced.with(Serdes.String(), eventSerde));
+
+        quotes.filter((key, quote) -> isNearDayBoundary(quote))
+                .<MarketEvent>mapValues((symbol, quote) -> quote.price() >= quote.dayHigh() * 0.998
+                        ? new ReachedDayHighEvent(symbol, quote.price(), quote.timestamp())
+                        : new ReachedDayLowEvent(symbol, quote.price(), quote.timestamp()))
+                .to(KafkaConfig.MARKET_EVENTS_TOPIC, Produced.with(Serdes.String(), eventSerde));
+
+        KStream<String, VolumeSurgeEvent> volumeSurges = quotes
+                .filter((key, quote) -> quote.volume() != null && quote.volume() >= 0)
+                .groupByKey()
+                .aggregate(
+                        VolumeStats::empty,
+                        (symbol, quote, stats) -> stats.add(quote, volumeSurgeFactor),
+                        Materialized.with(Serdes.String(), new JsonSerde<>(VolumeStats.class)))
+                .toStream()
+                .filter((symbol, stats) -> stats.surge())
+                .mapValues((symbol, stats) -> new VolumeSurgeEvent(
+                        symbol,
+                        stats.currentIntervalVolume(),
+                        stats.previousAverageIntervalVolume(),
+                        stats.intervalStart(),
+                        stats.intervalEnd(),
+                        stats.intervalEnd()));
+
+        volumeSurges.mapValues(event -> (MarketEvent) event)
+                .to(KafkaConfig.MARKET_EVENTS_TOPIC, Produced.with(Serdes.String(), eventSerde));
+
+        priceChanges.join(
+                        volumeSurges,
+                        (price, volume) -> isDuring(
+                                        volume.intervalStart(),
+                                        volume.intervalEnd(),
+                                        price.intervalStart(),
+                                        price.intervalEnd())
+                                ? new VolumeConfirmedMoveEvent(
+                                        price.symbol(),
+                                        price.previousPrice(),
+                                        price.currentPrice(),
+                                        price.changePercent(),
+                                        volume.intervalVolume(),
+                                        volume.averageIntervalVolume(),
+                                        volume.intervalStart(),
+                                        volume.intervalEnd(),
+                                        price.timestamp())
+                                : null,
+                        JoinWindows.ofTimeDifferenceAndGrace(
+                                PRICE_SIGNAL_DURATION, Duration.ofSeconds(5)),
+                        StreamJoined.with(
+                                Serdes.String(),
+                                new JsonSerde<>(SignificantPriceChangeEvent.class),
+                                new JsonSerde<>(VolumeSurgeEvent.class)))
+                .filter((symbol, event) -> event != null)
+                .mapValues(event -> (MarketEvent) event)
                 .to(KafkaConfig.MARKET_EVENTS_TOPIC, Produced.with(Serdes.String(), eventSerde));
 
         return quotes;
+    }
+
+    private boolean isNearDayBoundary(Quote quote) {
+        return quote.dayHigh() != null
+                && quote.dayHigh() > 0
+                && quote.dayLow() != null
+                && quote.dayLow() > 0
+                && (quote.price() >= quote.dayHigh() * 0.998
+                        || quote.price() <= quote.dayLow() * 1.002);
+    }
+
+    private boolean isDuring(Instant innerStart, Instant innerEnd, Instant outerStart, Instant outerEnd) {
+        return innerStart != null
+                && innerEnd != null
+                && outerStart != null
+                && outerEnd != null
+                && innerStart.isAfter(outerStart)
+                && innerEnd.isBefore(outerEnd);
     }
 }

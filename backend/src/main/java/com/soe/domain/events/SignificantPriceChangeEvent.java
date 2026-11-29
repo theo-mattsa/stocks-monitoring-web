@@ -9,6 +9,8 @@ public record SignificantPriceChangeEvent(
         double previousPrice,
         double currentPrice,
         double changePercent,
+        Instant intervalStart,
+        Instant intervalEnd,
         Instant timestamp) implements MarketEvent {
 
     @Override

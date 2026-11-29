@@ -23,6 +23,7 @@ public class MockQuotePublisher {
             new Stock("BBDC4", 14.20, 400));
 
     private final KafkaTemplate<String, Quote> kafkaTemplate;
+    private final long[] cumulativeVolumes = new long[STOCKS.size()];
     private long tick;
 
     public MockQuotePublisher(KafkaTemplate<String, Quote> kafkaTemplate) {
@@ -36,20 +37,25 @@ public class MockQuotePublisher {
         for (int i = 0; i < STOCKS.size(); i++) {
             Stock stock = STOCKS.get(i);
             double change = Math.sin(currentTick / 4.0 + i) * 0.005;
-            
-            if (currentTick % 20 == i * 5) 
+
+            boolean signalTick = currentTick % 20 == i * 5;
+            if (signalTick) {
                 change = 0.04;
-            
+            } else if (currentTick % 20 == (i * 5 + 10) % 20) {
+                change = -0.04;
+            }
+
             double price = stock.basePrice() * (1 + change);
-            long volume = 100_000 + currentTick * stock.volumePerTick();
+            long volumeIncrement = stock.volumePerTick() * (signalTick ? 5 : 1);
+            cumulativeVolumes[i] += volumeIncrement;
             Quote quote = new Quote(
                     stock.symbol(),
                     Instant.now(),
                     price,
                     stock.basePrice(),
-                    stock.basePrice() * 1.03,
-                    stock.basePrice() * 0.97,
-                    volume);
+                    stock.basePrice() * 1.04,
+                    stock.basePrice() * 0.96,
+                    100_000 + cumulativeVolumes[i]);
 
             kafkaTemplate.send(KafkaConfig.QUOTES_TOPIC, stock.symbol(), quote)
                     .whenComplete((result, error) -> {

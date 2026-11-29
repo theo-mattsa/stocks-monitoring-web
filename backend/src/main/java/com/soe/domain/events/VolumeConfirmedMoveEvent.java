@@ -4,16 +4,20 @@ import java.time.Instant;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-public record PriceSpikeEvent(
+public record VolumeConfirmedMoveEvent(
         String symbol,
+        double previousPrice,
         double currentPrice,
-        double windowAveragePrice,
-        double deviationPercent,
+        double changePercent,
+        long intervalVolume,
+        double averageIntervalVolume,
+        Instant intervalStart,
+        Instant intervalEnd,
         Instant timestamp) implements MarketEvent {
 
     @Override
     @JsonProperty("type")
     public String getType() {
-        return "WINDOW_PRICE_SPIKE";
+        return "VOLUME_CONFIRMED_MOVE";
     }
 }

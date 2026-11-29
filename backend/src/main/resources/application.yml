@@ -26,3 +26,4 @@ app:
     interval-ms: 1000
   market-events:
     significant-change-threshold: 0.03
+    volume-surge-factor: 2.5
