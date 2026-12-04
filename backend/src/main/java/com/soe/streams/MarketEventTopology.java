@@ -2,6 +2,7 @@ package com.soe.streams;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.streams.StreamsBuilder;
@@ -31,6 +32,8 @@ import com.soe.domain.events.VolumeSurgeEvent;
 public class MarketEventTopology {
 
         private static final Duration PRICE_SIGNAL_DURATION = Duration.ofSeconds(30);
+        private static final Duration EVENT_COOLDOWN = Duration.ofMinutes(5);
+        private final ConcurrentHashMap<String, Instant> lastEmittedAt = new ConcurrentHashMap<>();
 
         @Bean
         KStream<String, Quote> marketEventStream(
@@ -49,7 +52,7 @@ public class MarketEventTopology {
                                 changeThreshold);
                 publishEvents(priceChanges, eventSerde);
 
-                // Verifica se o preço está próximo do limite diário (alta ou baixa) 
+                // Verifica se o preço está próximo do limite diário (alta ou baixa)
                 publishDayBoundaryEvents(quotes, eventSerde);
 
                 // Evento de surto de volume
@@ -114,7 +117,8 @@ public class MarketEventTopology {
                                 .aggregate(
                                                 VolumeStatsRecord::empty,
                                                 (symbol, quote, stats) -> stats.add(quote, volumeSurgeFactor),
-                                                Materialized.with(Serdes.String(), new JsonSerde<>(VolumeStatsRecord.class)))
+                                                Materialized.with(Serdes.String(),
+                                                                new JsonSerde<>(VolumeStatsRecord.class)))
                                 .toStream()
                                 .filter((symbol, stats) -> stats.surge())
                                 .mapValues((symbol, stats) -> new VolumeSurgeEvent(
@@ -130,7 +134,7 @@ public class MarketEventTopology {
                         KStream<String, SignificantPriceChangeEvent> priceChanges,
                         KStream<String, VolumeSurgeEvent> volumeSurges,
                         JsonSerde<MarketEvent> eventSerde) {
-                
+
                 KStream<String, VolumeConfirmedMoveEvent> confirmedMoves = priceChanges
                                 .join(
                                                 volumeSurges,
@@ -162,8 +166,22 @@ public class MarketEventTopology {
 
         private <T extends MarketEvent> void publishEvents(
                         KStream<String, T> events, JsonSerde<MarketEvent> eventSerde) {
-                events.mapValues(event -> (MarketEvent) event)
+                events
+                                .filter((symbol, event) -> shouldEmit(event))
+                                .mapValues(event -> (MarketEvent) event)
                                 .to(KafkaConfig.MARKET_EVENTS_TOPIC, Produced.with(Serdes.String(), eventSerde));
+        }
+
+        private boolean shouldEmit(MarketEvent event) {
+                String key = event.symbol() + ":" + event.getType();
+                Instant now = event.timestamp() != null ? event.timestamp() : Instant.now();
+                Instant updated = lastEmittedAt.compute(key, (k, lastTime) -> {
+                        if (lastTime == null || Duration.between(lastTime, now).compareTo(EVENT_COOLDOWN) >= 0) {
+                                return now;
+                        }
+                        return lastTime;
+                });
+                return updated.equals(now);
         }
 
         private boolean isNearDayBoundary(Quote quote) {
