@@ -63,12 +63,7 @@ As cotações entram no tópico `stock-quotes`; os sinais são publicados em
   dentro do intervalo ativo do sinal de preço. A validação usa a relação Allen
   **during** (o intervalo do pico de volume está estritamente contido no intervalo do
   sinal de preço).
-
-A definição original do evento composto da etapa 1 não está neste repositório; nesta
-reconstrução, a variação confirmada por volume foi adotada como um padrão simples e demonstrável.
-O intervalo do sinal de preço cobre 30 segundos antes e depois da detecção. O join
-Kafka Streams usa uma janela temporal de 30 segundos, com 5 segundos de tolerância.
-
+  
 ## Processamento e API
 
 A topologia usa filtros e transformações stateless, agregação stateful por ativo para

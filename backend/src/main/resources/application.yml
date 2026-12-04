@@ -21,6 +21,9 @@ spring:
         spring.json.trusted.packages: com.soe.domain.events
     streams:
       application-id: stocks-monitoring-streams
+      properties:
+        "[statestore.cache.max.bytes]": 0
+        "[commit.interval.ms]": 100
 app:
   mock-quote:
     interval-ms: 1000
