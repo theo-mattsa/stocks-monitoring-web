@@ -94,8 +94,10 @@ As cotações entram no tópico `stock-quotes`; os sinais são publicados em
 
 A topologia usa filtros e transformações stateless, agregação stateful por ativo para
 manter o volume médio e um join temporal para compor os sinais. Os dados mais recentes
-ficam em memória para simplificar a demonstração; ao reiniciar a aplicação, as
-cotações e os últimos 50 eventos da API são preenchidos novamente pelo Kafka.
+ficam em memória para simplificar a demonstração. Ao reiniciar a aplicação, a API volta
+vazia: o consumidor de eventos retoma do último offset commitado e o de cotações lê só
+as mensagens novas. O estado da topologia (médias de volume e janelas do join) é
+restaurado dos tópicos de changelog.
 
 - `GET /api/health`: estado da API.
 - `GET /api/quotes`: última cotação conhecida por ativo.
