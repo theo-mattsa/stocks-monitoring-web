@@ -1,4 +1,5 @@
 import type { MarketEvent, Quote } from '../types/market'
+import { DemoControls } from './DemoControls'
 import { MarketEvents } from './MarketEvents'
 import { MarketSummary } from './MarketSummary'
 import { QuoteTable } from './QuoteTable'
@@ -20,7 +21,9 @@ export function MarketOverview({
 }: MarketOverviewProps) {
   return (
     <>
-      <MarketSummary quotes={quotes} events={events} />
+      <MarketSummary quotes={quotes} events={events}>
+        <DemoControls symbols={quotes.map((quote) => quote.symbol)} />
+      </MarketSummary>
       <div className="dashboard-grid">
         <QuoteTable
           quotes={quotes}

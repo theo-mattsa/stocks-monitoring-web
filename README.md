@@ -57,7 +57,8 @@ curl -X POST "localhost:8081/api/demo/volume?symbol=ITUB4"      # pico de volume
 curl -X POST "localhost:8081/api/demo/confirmado?symbol=BBDC4"  # todos acima + evento composto
 ```
 
-Ativos: `PETR4`, `VALE3`, `ITUB4`, `BBDC4`. Espere uns 5 s depois de subir a aplicação
+O card **Modo demonstração** do dashboard faz o mesmo: escolha o ativo e clique no
+cenário. Ativos: `PETR4`, `VALE3`, `ITUB4`, `BBDC4`. Espere uns 5 s depois de subir a aplicação
 antes de pedir `volume` ou `confirmado`: o pico de volume precisa de cinco intervalos
 observados. O endpoint também funciona sem o perfil `demo`, mas aí o cooldown de 5 min
 e os sinais automáticos continuam valendo.
