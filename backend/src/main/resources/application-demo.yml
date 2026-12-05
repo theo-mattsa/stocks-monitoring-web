@@ -1,0 +1,5 @@
+app:
+  mock-quote:
+    auto-signals: false
+  market-events:
+    event-cooldown: 10s
