@@ -74,4 +74,4 @@ cotações e os últimos 50 eventos da API são preenchidos novamente pelo Kafka
 - `GET /api/health`: estado da API.
 - `GET /api/quotes`: última cotação conhecida por ativo.
 - `GET /api/events`: até 50 eventos mais recentes.
-```A
+```
