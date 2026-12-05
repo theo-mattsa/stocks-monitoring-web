@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.kstream.Consumed;
+import org.apache.kafka.streams.kstream.Grouped;
 import org.apache.kafka.streams.kstream.JoinWindows;
 import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Materialized;
@@ -32,8 +33,12 @@ import com.soe.domain.events.VolumeSurgeEvent;
 public class MarketEventTopology {
 
         private static final Duration PRICE_SIGNAL_DURATION = Duration.ofSeconds(30);
-        private static final Duration EVENT_COOLDOWN = Duration.ofMinutes(5);
+        private final Duration eventCooldown;
         private final ConcurrentHashMap<String, Instant> lastEmittedAt = new ConcurrentHashMap<>();
+
+        public MarketEventTopology(@Value("${app.market-events.event-cooldown:5m}") Duration eventCooldown) {
+                this.eventCooldown = eventCooldown;
+        }
 
         @Bean
         KStream<String, Quote> marketEventStream(
@@ -56,7 +61,7 @@ public class MarketEventTopology {
                 publishDayBoundaryEvents(quotes, eventSerde);
 
                 // Evento de surto de volume
-                KStream<String, VolumeSurgeEvent> volumeSurges = detectVolumeSurges(quotes, volumeSurgeFactor);
+                KStream<String, VolumeSurgeEvent> volumeSurges = detectVolumeSurges(quotes, quoteSerde, volumeSurgeFactor);
                 publishEvents(volumeSurges, eventSerde);
 
                 // Evento de movimento confirmado por volume
@@ -110,10 +115,10 @@ public class MarketEventTopology {
         }
 
         private KStream<String, VolumeSurgeEvent> detectVolumeSurges(
-                        KStream<String, Quote> quotes, double volumeSurgeFactor) {
+                        KStream<String, Quote> quotes, JsonSerde<Quote> quoteSerde, double volumeSurgeFactor) {
                 return quotes
                                 .filter((key, quote) -> quote.volume() != null && quote.volume() >= 0)
-                                .groupByKey()
+                                .groupByKey(Grouped.with(Serdes.String(), quoteSerde))
                                 .aggregate(
                                                 VolumeStatsRecord::empty,
                                                 (symbol, quote, stats) -> stats.add(quote, volumeSurgeFactor),
@@ -176,7 +181,7 @@ public class MarketEventTopology {
                 String key = event.symbol() + ":" + event.getType();
                 Instant now = event.timestamp() != null ? event.timestamp() : Instant.now();
                 Instant updated = lastEmittedAt.compute(key, (k, lastTime) -> {
-                        if (lastTime == null || Duration.between(lastTime, now).compareTo(EVENT_COOLDOWN) >= 0) {
+                        if (lastTime == null || Duration.between(lastTime, now).compareTo(eventCooldown) >= 0) {
                                 return now;
                         }
                         return lastTime;
