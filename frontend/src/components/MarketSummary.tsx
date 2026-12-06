@@ -1,11 +1,13 @@
+import type { ReactNode } from 'react'
 import type { MarketEvent, Quote } from '../types/market'
 
 type MarketSummaryProps = {
   quotes: Quote[]
   events: MarketEvent[]
+  children?: ReactNode
 }
 
-export function MarketSummary({ quotes, events }: MarketSummaryProps) {
+export function MarketSummary({ quotes, events, children }: MarketSummaryProps) {
   return (
     <section className="metrics-grid" aria-label="Resumo do mercado">
       <article className="metric-card">
@@ -18,6 +20,7 @@ export function MarketSummary({ quotes, events }: MarketSummaryProps) {
         <strong className="metric-value">{events.length.toString().padStart(2, '0')}</strong>
         <span className="metric-note">eventos detectados pelo Streams</span>
       </article>
+      {children}
     </section>
   )
 }

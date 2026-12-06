@@ -224,6 +224,53 @@ h1 {
   border-color: #3a3428;
 }
 
+.demo-card {
+  display: flex;
+  grid-column: span 2;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-select,
+.demo-button {
+  padding: 7px 12px;
+  border: 1px solid #283545;
+  border-radius: 999px;
+  background: #101a26;
+  color: #c9d3de;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.72rem;
+}
+
+.demo-button {
+  cursor: pointer;
+}
+
+.demo-button:hover:not(:disabled) {
+  border-color: #65d8ae;
+  color: #65d8ae;
+}
+
+.demo-button:disabled,
+.demo-select:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.demo-select:focus-visible,
+.demo-button:focus-visible {
+  outline: 2px solid #65d8ae;
+  outline-offset: 2px;
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(320px, 0.95fr);

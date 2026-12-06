@@ -37,6 +37,32 @@ de desenvolvimento encaminha `/api` para o back-end em `http://localhost:8081`.
 O back-end usa `localhost:19092,localhost:29092,localhost:39092` por padrão; defina
 `KAFKA_BOOTSTRAP_SERVERS` para apontar a outro cluster.
 
+### Demonstração sob demanda
+
+Para apresentar sem esperar os sinais automáticos, inicie o back-end com o perfil `demo`:
+
+```bash
+cd backend
+mvn spring-boot:run -Dspring-boot.run.profiles=demo
+```
+
+Nesse perfil o mercado simulado só oscila ±0,5% (sem sinais automáticos) e o cooldown
+de eventos cai de 5 min para 10 s. Os eventos são disparados pela API, e o cenário entra
+na próxima cotação publicada do ativo, passando pela topologia Kafka Streams:
+
+```bash
+curl -X POST "localhost:8081/api/demo/alta?symbol=PETR4"        # variação + máxima do dia
+curl -X POST "localhost:8081/api/demo/queda?symbol=VALE3"       # variação + mínima do dia
+curl -X POST "localhost:8081/api/demo/volume?symbol=ITUB4"      # pico de volume
+curl -X POST "localhost:8081/api/demo/confirmado?symbol=BBDC4"  # todos acima + evento composto
+```
+
+O card **Modo demonstração** do dashboard faz o mesmo: escolha o ativo e clique no
+cenário. Ativos: `PETR4`, `VALE3`, `ITUB4`, `BBDC4`. Espere uns 5 s depois de subir a aplicação
+antes de pedir `volume` ou `confirmado`: o pico de volume precisa de cinco intervalos
+observados. O endpoint também funciona sem o perfil `demo`, mas aí o cooldown de 5 min
+e os sinais automáticos continuam valendo.
+
 Para parar os brokers sem remover os dados persistidos:
 
 ```bash
@@ -68,8 +94,10 @@ As cotações entram no tópico `stock-quotes`; os sinais são publicados em
 
 A topologia usa filtros e transformações stateless, agregação stateful por ativo para
 manter o volume médio e um join temporal para compor os sinais. Os dados mais recentes
-ficam em memória para simplificar a demonstração; ao reiniciar a aplicação, as
-cotações e os últimos 50 eventos da API são preenchidos novamente pelo Kafka.
+ficam em memória para simplificar a demonstração. Ao reiniciar a aplicação, a API volta
+vazia: o consumidor de eventos retoma do último offset commitado e o de cotações lê só
+as mensagens novas. O estado da topologia (médias de volume e janelas do join) é
+restaurado dos tópicos de changelog.
 
 - `GET /api/health`: estado da API.
 - `GET /api/quotes`: última cotação conhecida por ativo.
