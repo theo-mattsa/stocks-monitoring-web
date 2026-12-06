@@ -33,6 +33,7 @@ class MarketEventTopologyTest {
     Path stateDir;
 
     private TopologyTestDriver driver;
+    private JsonSerde<Quote> quoteSerde;
     private TestInputTopic<String, Quote> quotes;
     private TestOutputTopic<String, String> events;
 
@@ -40,6 +41,9 @@ class MarketEventTopologyTest {
     void closeDriver() {
         if (driver != null) {
             driver.close();
+        }
+        if (quoteSerde != null) {
+            quoteSerde.close();
         }
     }
 
@@ -134,9 +138,10 @@ class MarketEventTopologyTest {
         properties.put(StreamsConfig.STATESTORE_CACHE_MAX_BYTES_CONFIG, 0);
         properties.put(StreamsConfig.STATE_DIR_CONFIG, stateDir.toString());
         driver = new TopologyTestDriver(builder.build(), properties);
+        quoteSerde = new JsonSerde<>(Quote.class);
 
         quotes = driver.createInputTopic(
-                KafkaConfig.QUOTES_TOPIC, new StringSerializer(), new JsonSerde<>(Quote.class).serializer());
+                KafkaConfig.QUOTES_TOPIC, new StringSerializer(), quoteSerde.serializer());
         events = driver.createOutputTopic(
                 KafkaConfig.MARKET_EVENTS_TOPIC, new StringDeserializer(), new StringDeserializer());
     }
